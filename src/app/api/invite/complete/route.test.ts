@@ -28,6 +28,9 @@ interface MockClientOptions {
   profileStatus?: ProfileStatus;
   profileMissing?: boolean;
   profileError?: Error | null;
+  eligibilityData?: unknown;
+  eligibilityError?: Error | null;
+  eligibilityThrows?: boolean;
   updateUserError?: Error | null;
 }
 
@@ -36,6 +39,9 @@ function createMockServerClient({
   profileStatus = "invited",
   profileMissing = false,
   profileError = null,
+  eligibilityData = true,
+  eligibilityError = null,
+  eligibilityThrows = false,
   updateUserError = null,
 }: MockClientOptions = {}) {
   const getClaims = vi.fn().mockResolvedValue(
@@ -68,18 +74,26 @@ function createMockServerClient({
   const eq = vi.fn(() => ({ maybeSingle }));
   const select = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ select }));
+  const rpc = eligibilityThrows
+    ? vi.fn().mockRejectedValue(new Error("raw eligibility throw"))
+    : vi.fn().mockResolvedValue({
+        data: eligibilityData,
+        error: eligibilityError,
+      });
   const client = {
     auth: {
       getClaims,
       updateUser,
     },
     from,
+    rpc,
   } as unknown as Awaited<ReturnType<typeof createClient>>;
 
   return {
     client,
     getClaims,
     updateUser,
+    rpc,
     from,
     select,
     eq,
@@ -286,10 +300,49 @@ describe("POST /api/invite/complete", () => {
     expect(body.result).toBe("unavailable");
     expect(JSON.stringify(body)).not.toContain("raw auth failure");
     expectNoStore(response);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "is_current_invitation_acceptance_eligible",
+    );
     expect(mocks.updateUser).toHaveBeenCalledWith({ password: "new-password" });
     expect(adminState.createSupabaseAdminClient).not.toHaveBeenCalled();
     expect(adminState.rpc).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["false", { eligibilityData: false }],
+    ["malformed result", { eligibilityData: { eligible: true } }],
+    [
+      "RPC error",
+      { eligibilityData: true, eligibilityError: new Error("raw preflight") },
+    ],
+    ["thrown RPC", { eligibilityThrows: true }],
+  ] as const)(
+    "stops invited completion before password update when preflight returns %s",
+    async (_caseName, options) => {
+      const mocks = createMockServerClient(options);
+      createClientMock.mockResolvedValue(mocks.client);
+
+      const response = await POST(
+        createJsonRequest({
+          displayName: "Maya Chen",
+          password: "new-password",
+        }),
+      );
+      const body = await readResponse(response);
+
+      expect(response.status).toBe(403);
+      expect(body.result).toBe("unavailable");
+      expect(JSON.stringify(body)).not.toContain("raw preflight");
+      expect(JSON.stringify(body)).not.toContain("raw eligibility throw");
+      expectNoStore(response);
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        "is_current_invitation_acceptance_eligible",
+      );
+      expect(mocks.updateUser).not.toHaveBeenCalled();
+      expect(adminState.createSupabaseAdminClient).not.toHaveBeenCalled();
+      expect(adminState.rpc).not.toHaveBeenCalled();
+    },
+  );
 
   it("updates the password before calling the activation RPC on success", async () => {
     const mocks = createMockServerClient();
@@ -307,7 +360,13 @@ describe("POST /api/invite/complete", () => {
     expect(response.status).toBe(200);
     expect(body.result).toBe("activated");
     expectNoStore(response);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "is_current_invitation_acceptance_eligible",
+    );
     expect(mocks.updateUser).toHaveBeenCalledWith({ password: "new-password" });
+    expect(mocks.rpc.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.updateUser.mock.invocationCallOrder[0],
+    );
     expect(adminState.createSupabaseAdminClient).toHaveBeenCalledTimes(1);
     expect(adminState.rpc).toHaveBeenCalledWith(
       "accept_organization_invitation",
@@ -337,6 +396,7 @@ describe("POST /api/invite/complete", () => {
     expect(response.status).toBe(200);
     expect(body.result).toBe("already_active");
     expectNoStore(response);
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.updateUser).not.toHaveBeenCalled();
     expect(adminState.rpc).toHaveBeenCalledWith(
       "accept_organization_invitation",

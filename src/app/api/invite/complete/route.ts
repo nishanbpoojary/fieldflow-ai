@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { validateInviteCompletionInput } from "@/features/invite/accept/data/invite-completion-validation";
 import type { InviteCompletionResult } from "@/features/invite/accept/types";
 import { resolveInviteRecipientAccess } from "@/lib/auth/invite-recipient";
+import { resolveInvitationRecipientEligibility } from "@/lib/auth/invitation-recipient-eligibility";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -162,6 +163,12 @@ export async function POST(request: Request) {
     } catch {
       return jsonResponse({ result: "unavailable" }, { status: 503 });
     }
+  }
+
+  const eligibility = await resolveInvitationRecipientEligibility(supabase);
+
+  if (eligibility.status !== "eligible") {
+    return jsonResponse({ result: "unavailable" }, { status: 403 });
   }
 
   try {
