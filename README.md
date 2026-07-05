@@ -96,11 +96,15 @@ Create a local environment file from the placeholder names in `.env.example`. Do
 ```text
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
+APP_BASE_URL=
 GEMINI_API_KEY=
 GEMINI_MODEL=
 ```
 
 `GEMINI_API_KEY` is optional for local fallback behavior. Without it, Manager Insights and Weekly Manager Report use deterministic rules-based output.
+
+`SUPABASE_SECRET_KEY` and `APP_BASE_URL` are required only for the Organization Admin invitation workflow. `APP_BASE_URL` must be the app origin only, such as `http://localhost:3000` locally or `https://your-domain.example` in production; do not include `/auth/callback`.
 
 Database prerequisite:
 
@@ -136,9 +140,25 @@ npm run build
 - Managers are scoped to their team.
 - Sales Executives are scoped to their assigned records.
 - Workflow writes use secure Supabase RPCs instead of direct browser table writes.
-- Application code uses publishable Supabase keys only; no service-role credential is used in the app.
+- Browser code uses only publishable Supabase keys. Organization invitation delivery and activation use a lazy server-only Admin client with `SUPABASE_SECRET_KEY`; no privileged key may use a `NEXT_PUBLIC_` name or enter browser code.
 - Gemini calls are server-side only and are explicitly triggered by the Manager.
 - Rules-based fallback logic keeps insights and reports usable without an AI key.
+
+### Invitation operations
+
+Organization Admin invitations follow this path:
+
+```text
+/admin/users
+-> POST /api/admin/invitations
+-> Supabase invite email
+-> GET /auth/callback
+-> /invite/accept
+-> POST /api/invite/complete
+-> assigned recipient workspace
+```
+
+The browser sends only safe invitation and completion fields. Server routes derive organization, actor, recipient, and assignment context from authenticated profiles and database RPCs. See [`docs/invitation-workflow.md`](docs/invitation-workflow.md) for the operational setup, Supabase Auth checklist, email template format, local smoke test, production readiness checklist, and safe troubleshooting notes.
 
 ## Testing and CI
 
