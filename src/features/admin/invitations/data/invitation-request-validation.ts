@@ -13,7 +13,16 @@ export type InvitationRequestValidationResult =
   | { success: true; values: InvitationRequestValues }
   | { success: false };
 
+export type InvitationRevocationRequestValues = {
+  invitationId: string;
+};
+
+export type InvitationRevocationRequestValidationResult =
+  | { success: true; values: InvitationRevocationRequestValues }
+  | { success: false };
+
 const allowedKeys = new Set(["email", "role", "teamId", "jobTitle"]);
+const revocationAllowedKeys = new Set(["invitationId"]);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -30,8 +39,11 @@ function normalizeWhitespace(value: string) {
   return value.trim().replace(/\s+/g, " ");
 }
 
-function hasOnlyAllowedKeys(value: Record<string, unknown>) {
-  return Object.keys(value).every((key) => allowedKeys.has(key));
+function hasOnlyAllowedKeys(
+  value: Record<string, unknown>,
+  allowed = allowedKeys,
+) {
+  return Object.keys(value).every((key) => allowed.has(key));
 }
 
 export function validateInvitationRequestBody(
@@ -84,6 +96,33 @@ export function validateInvitationRequestBody(
       role,
       teamId: normalizedTeamId,
       jobTitle: normalizedJobTitle || null,
+    },
+  };
+}
+
+export function validateInvitationRevocationRequestBody(
+  body: unknown,
+): InvitationRevocationRequestValidationResult {
+  if (!isRecord(body) || !hasOnlyAllowedKeys(body, revocationAllowedKeys)) {
+    return { success: false };
+  }
+
+  const { invitationId } = body;
+
+  if (typeof invitationId !== "string") {
+    return { success: false };
+  }
+
+  const normalizedInvitationId = invitationId.trim();
+
+  if (!uuidPattern.test(normalizedInvitationId)) {
+    return { success: false };
+  }
+
+  return {
+    success: true,
+    values: {
+      invitationId: normalizedInvitationId,
     },
   };
 }
