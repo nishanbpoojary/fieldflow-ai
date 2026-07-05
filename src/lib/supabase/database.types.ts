@@ -922,6 +922,10 @@ export type Database = {
           resend_count: number
         }[]
       }
+      is_current_invitation_acceptance_eligible: {
+        Args: never
+        Returns: boolean
+      }
       mark_organization_invitation_send_failed: {
         Args: { p_actor_profile_id: string; p_invitation_id: string }
         Returns: {
