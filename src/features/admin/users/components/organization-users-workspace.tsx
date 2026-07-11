@@ -3,6 +3,10 @@ import type { OrganizationAdminContext } from "@/lib/auth/organization-admin";
 
 import { InviteUserForm } from "@/features/admin/invitations/components/invite-user-form";
 import type {
+  OrganizationInvitationRecord,
+  OrganizationInvitationsResult,
+} from "@/features/admin/invitations/data/organization-invitations";
+import type {
   OrganizationUserRecord,
   OrganizationUsersDirectoryData,
   OrganizationUsersDirectoryResult,
@@ -11,6 +15,7 @@ import type {
 
 interface OrganizationUsersWorkspaceProps {
   organizationAdmin: OrganizationAdminContext;
+  invitationsResult: OrganizationInvitationsResult;
   result: OrganizationUsersDirectoryResult;
 }
 
@@ -20,8 +25,21 @@ const statusBadgeClasses: Record<OrganizationUserRecord["status"], string> = {
   disabled: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
+const invitationStatusBadgeClasses: Record<
+  OrganizationInvitationRecord["statusVariant"],
+  string
+> = {
+  info: "border-blue-200 bg-blue-50 text-blue-700",
+  progress: "border-indigo-200 bg-indigo-50 text-indigo-700",
+  success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  warning: "border-amber-200 bg-amber-50 text-amber-700",
+  neutral: "border-slate-200 bg-slate-100 text-slate-600",
+  danger: "border-rose-200 bg-rose-50 text-rose-700",
+};
+
 export function OrganizationUsersWorkspace({
   organizationAdmin,
+  invitationsResult,
   result,
 }: OrganizationUsersWorkspaceProps) {
   return (
@@ -72,7 +90,10 @@ export function OrganizationUsersWorkspace({
               tone="warning"
             />
           ) : (
-            <OrganizationUsersContent data={result.data} />
+            <OrganizationUsersContent
+              data={result.data}
+              invitationsResult={invitationsResult}
+            />
           )}
         </div>
       </main>
@@ -82,8 +103,10 @@ export function OrganizationUsersWorkspace({
 
 function OrganizationUsersContent({
   data,
+  invitationsResult,
 }: {
   data: OrganizationUsersDirectoryData;
+  invitationsResult: OrganizationInvitationsResult;
 }) {
   return (
     <div className="mt-6 space-y-6">
@@ -107,6 +130,8 @@ function OrganizationUsersContent({
       </section>
 
       <InviteUserForm teams={data.inviteTeams} />
+
+      <InvitationsSection result={invitationsResult} />
 
       <section aria-labelledby="organization-user-summary-title">
         <div className="mb-4">
@@ -167,6 +192,145 @@ function OrganizationUsersContent({
   );
 }
 
+function InvitationsSection({
+  result,
+}: {
+  result: OrganizationInvitationsResult;
+}) {
+  return (
+    <section
+      aria-labelledby="organization-invitations-title"
+      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/60 sm:p-6"
+    >
+      <div className="flex flex-col gap-3 border-b border-slate-100 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700">
+            Invitations
+          </p>
+          <h2
+            id="organization-invitations-title"
+            className="mt-1 text-lg font-semibold tracking-tight text-slate-950"
+          >
+            Read-only invitation list
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
+            Passive invitation metadata for this organization. This section
+            does not include invite links or lifecycle action controls.
+          </p>
+        </div>
+        {result.status === "ready" ? (
+          <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+            {result.invitations.length}{" "}
+            {result.invitations.length === 1 ? "invitation" : "invitations"}
+          </span>
+        ) : null}
+      </div>
+
+      {result.status === "unavailable" ? (
+        <OrganizationUsersState
+          title="Invitations are currently unavailable"
+          description="We could not load invitation records right now. The user directory remains available when its data loads successfully."
+          tone="warning"
+        />
+      ) : result.invitations.length === 0 ? (
+        <OrganizationUsersState
+          title="No invitations have been created yet"
+          description="New organization invitations will appear here after they are created."
+          tone="empty"
+        />
+      ) : (
+        <InvitationDirectory invitations={result.invitations} />
+      )}
+    </section>
+  );
+}
+
+function InvitationDirectory({
+  invitations,
+}: {
+  invitations: OrganizationInvitationRecord[];
+}) {
+  return (
+    <>
+      <div className="mt-5 hidden overflow-hidden rounded-xl border border-slate-200 lg:block">
+        <table className="min-w-full divide-y divide-slate-200">
+          <caption className="sr-only">
+            Organization invitations with email, role, team, job title, status,
+            created date, and expiry date
+          </caption>
+          <thead className="bg-slate-50">
+            <tr>
+              <TableHeader>Email</TableHeader>
+              <TableHeader>Role</TableHeader>
+              <TableHeader>Team</TableHeader>
+              <TableHeader>Job Title</TableHeader>
+              <TableHeader>Status</TableHeader>
+              <TableHeader>Created</TableHeader>
+              <TableHeader>Expires</TableHeader>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {invitations.map((invitation) => (
+              <tr key={`${invitation.invitedEmail}-${invitation.createdAt}`}>
+                <TableCell strong>{invitation.invitedEmail}</TableCell>
+                <TableCell>{invitation.roleLabel}</TableCell>
+                <TableCell>{invitation.teamName}</TableCell>
+                <TableCell>{invitation.jobTitle ?? "Not provided"}</TableCell>
+                <TableCell>
+                  <InvitationStatusBadge invitation={invitation} />
+                </TableCell>
+                <TableCell>
+                  <DateText value={invitation.createdAt} />
+                </TableCell>
+                <TableCell>
+                  <DateText value={invitation.expiresAt} />
+                </TableCell>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-5 grid gap-3 lg:hidden">
+        {invitations.map((invitation) => (
+          <article
+            key={`${invitation.invitedEmail}-${invitation.createdAt}`}
+            className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+            aria-label={`${invitation.invitedEmail}, ${invitation.roleLabel}, ${invitation.statusLabel}`}
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h3 className="break-words text-base font-semibold tracking-tight text-slate-950">
+                  {invitation.invitedEmail}
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  {invitation.roleLabel}
+                </p>
+              </div>
+              <InvitationStatusBadge invitation={invitation} />
+            </div>
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+              <InvitationDetail label="Team" value={invitation.teamName} />
+              <InvitationDetail
+                label="Job title"
+                value={invitation.jobTitle ?? "Not provided"}
+              />
+              <InvitationDetail
+                label="Created"
+                value={<DateText value={invitation.createdAt} />}
+              />
+              <InvitationDetail
+                label="Expires"
+                value={<DateText value={invitation.expiresAt} />}
+              />
+            </dl>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function SummaryGrid({ summary }: { summary: OrganizationUsersSummary }) {
   const cards = [
     {
@@ -209,6 +373,43 @@ function SummaryGrid({ summary }: { summary: OrganizationUsersSummary }) {
       ))}
     </div>
   );
+}
+
+function InvitationStatusBadge({
+  invitation,
+}: {
+  invitation: OrganizationInvitationRecord;
+}) {
+  return (
+    <span
+      className={`w-fit rounded-full border px-2.5 py-1 text-xs font-semibold ${invitationStatusBadgeClasses[invitation.statusVariant]}`}
+    >
+      {invitation.statusLabel}
+    </span>
+  );
+}
+
+function InvitationDetail({
+  label,
+  value,
+}: {
+  label: string;
+  value: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3">
+      <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+        {label}
+      </dt>
+      <dd className="mt-1 break-words font-semibold text-slate-800">
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function DateText({ value }: { value: string }) {
+  return <time dateTime={value}>{value.slice(0, 10)}</time>;
 }
 
 function UserDirectory({ users }: { users: OrganizationUserRecord[] }) {
