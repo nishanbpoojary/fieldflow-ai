@@ -157,6 +157,18 @@ describe("OrganizationUsersWorkspace", () => {
               createdAt: "2026-06-23T10:00:00.000Z",
               expiresAt: "2026-06-30T10:00:00.000Z",
             },
+            {
+              invitationId: "88888888-8888-4888-8888-888888888888",
+              invitedEmail: "expired-sent@example.com",
+              roleLabel: "Manager",
+              teamName: "Metro North",
+              jobTitle: null,
+              statusLabel: "Expired",
+              statusVariant: "warning",
+              canRevoke: false,
+              createdAt: "2026-06-22T10:00:00.000Z",
+              expiresAt: "2026-06-29T10:00:00.000Z",
+            },
           ],
         }}
         result={{
@@ -169,6 +181,7 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("Read-only invitation list");
     expect(markup).toContain("manager@example.com");
     expect(markup).toContain("maya@example.com");
+    expect(markup).toContain("expired-sent@example.com");
     expect(markup).toContain("Regional Lead");
     expect(markup).toContain("Not provided");
     expect(markup).toContain("Metro South");
@@ -191,6 +204,7 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).not.toContain("55555555-5555-4555-8555-555555555555");
     expect(markup).not.toContain("66666666-6666-4666-8666-666666666666");
     expect(markup).not.toContain("77777777-7777-4777-8777-777777777777");
+    expect(markup).not.toContain("88888888-8888-4888-8888-888888888888");
     expect(markup).not.toContain("organization-id");
     expect(markup).not.toContain("actorProfileId");
     expect(markup).not.toContain("acceptedProfileId");

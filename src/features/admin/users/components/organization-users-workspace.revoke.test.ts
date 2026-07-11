@@ -184,6 +184,9 @@ function createButtonHarness(
     isDisabled() {
       return element().props.disabled === true;
     },
+    hasClickHandler() {
+      return typeof element().props.onClick === "function";
+    },
     async click() {
       const onClick = element().props.onClick;
 
@@ -235,7 +238,22 @@ describe("InvitationRevokeButton", () => {
     );
 
     expect(harness.text()).toBe("No action");
-    expect(isElementLike(InvitationRevokeButton)).toBe(false);
+    expect(harness.hasClickHandler()).toBe(false);
+  });
+
+  it("does not expose clicking behavior for rows expired by date", () => {
+    const harness = createButtonHarness(
+      invitation({
+        statusLabel: "Expired",
+        statusVariant: "warning",
+        canRevoke: false,
+      }),
+    );
+
+    expect(harness.text()).toBe("No action");
+    expect(harness.hasClickHandler()).toBe(false);
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("cancels before fetch when the confirmation is rejected", async () => {
