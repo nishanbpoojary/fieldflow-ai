@@ -1,6 +1,8 @@
 import { isValidElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getOrganizationInvitations } from "@/features/admin/invitations/data/organization-invitations";
+import { OrganizationUsersWorkspace } from "@/features/admin/users/components/organization-users-workspace";
 import { getOrganizationUsersDirectory } from "@/features/admin/users/data/organization-users";
 import { requireOrganizationAdmin } from "@/lib/auth/organization-admin";
 
@@ -14,6 +16,10 @@ vi.mock("@/features/admin/users/data/organization-users", () => ({
   getOrganizationUsersDirectory: vi.fn(),
 }));
 
+vi.mock("@/features/admin/invitations/data/organization-invitations", () => ({
+  getOrganizationInvitations: vi.fn(),
+}));
+
 vi.mock(
   "@/features/admin/users/components/organization-users-workspace",
   () => ({
@@ -25,6 +31,8 @@ const requireOrganizationAdminMock = vi.mocked(requireOrganizationAdmin);
 const getOrganizationUsersDirectoryMock = vi.mocked(
   getOrganizationUsersDirectory,
 );
+const getOrganizationInvitationsMock = vi.mocked(getOrganizationInvitations);
+const organizationUsersWorkspaceMock = vi.mocked(OrganizationUsersWorkspace);
 
 const organizationAdmin = {
   id: "org-admin-profile-id",
@@ -48,9 +56,11 @@ describe("OrganizationUsersPage", () => {
 
     await expect(OrganizationUsersPage()).rejects.toThrow("NEXT_REDIRECT");
     expect(getOrganizationUsersDirectoryMock).not.toHaveBeenCalled();
+    expect(getOrganizationInvitationsMock).not.toHaveBeenCalled();
+    expect(organizationUsersWorkspaceMock).not.toHaveBeenCalled();
   });
 
-  it("loads the organization directory only after the Organization Admin guard succeeds", async () => {
+  it("loads organization directory and invitations only after the Organization Admin guard succeeds", async () => {
     const result = {
       status: "ready" as const,
       data: {
@@ -70,18 +80,28 @@ describe("OrganizationUsersPage", () => {
         users: [],
       },
     };
+    const invitationsResult = {
+      status: "ready" as const,
+      invitations: [],
+    };
 
     requireOrganizationAdminMock.mockResolvedValue(organizationAdmin);
     getOrganizationUsersDirectoryMock.mockResolvedValue(result);
+    getOrganizationInvitationsMock.mockResolvedValue(invitationsResult);
 
     const element = await OrganizationUsersPage();
 
     expect(getOrganizationUsersDirectoryMock).toHaveBeenCalledWith(
       organizationAdmin,
     );
+    expect(getOrganizationInvitationsMock).toHaveBeenCalledWith(
+      organizationAdmin,
+      result.data.inviteTeams,
+    );
     expect(isValidElement(element)).toBe(true);
     expect(element.props).toEqual({
       organizationAdmin,
+      invitationsResult,
       result,
     });
   });
