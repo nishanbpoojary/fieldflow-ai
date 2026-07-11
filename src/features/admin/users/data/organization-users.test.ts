@@ -14,6 +14,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
 }));
 
+vi.mock("@/lib/supabase/admin", () => {
+  throw new Error("Organization users directory must not use Admin client");
+});
+
 type QueryResult = {
   data: unknown;
   error: Error | null;
@@ -104,6 +108,7 @@ describe("organization users directory data", () => {
       profiles: {
         data: [
           {
+            id: "org-admin-id",
             display_name: "Arjun Rao",
             role: "manager",
             status: "active",
@@ -144,7 +149,7 @@ describe("organization users directory data", () => {
         expect.objectContaining({
           table: "profiles",
           selectedFields:
-            "display_name, role, status, team_id, is_organization_admin",
+            "id, display_name, role, status, team_id, is_organization_admin",
           filters: [
             {
               column: "organization_id",
@@ -161,8 +166,10 @@ describe("organization users directory data", () => {
     const directory = mapOrganizationUsersDirectory({
       organization: { name: "FieldFlow Demo Motors" },
       teams: [{ id: "team-id", name: "Field Team" }],
+      currentOrganizationAdminId: "admin-profile-id",
       profiles: [
         {
+          id: "admin-profile-id",
           display_name: "Priya Admin",
           role: "manager",
           status: "active",
@@ -170,6 +177,7 @@ describe("organization users directory data", () => {
           is_organization_admin: true,
         },
         {
+          id: "sales-profile-id",
           display_name: "Maya Chen",
           role: "sales_executive",
           status: "active",
@@ -177,6 +185,7 @@ describe("organization users directory data", () => {
           is_organization_admin: false,
         },
         {
+          id: "invited-profile-id",
           display_name: "Invited User",
           role: "sales_executive",
           status: "invited",
@@ -200,21 +209,137 @@ describe("organization users directory data", () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: "Priya Admin",
+          userId: "admin-profile-id",
           teamName: "Organization-wide",
           statusLabel: "Active",
+          statusVariant: "success",
           isOrganizationAdmin: true,
+          accountAction: null,
         }),
         expect.objectContaining({
           name: "Maya Chen",
+          userId: "sales-profile-id",
           teamName: "Field Team",
           roleLabel: "Sales Executive",
+          statusLabel: "Active",
+          statusVariant: "success",
+          accountAction: "disable",
         }),
         expect.objectContaining({
           name: "Invited User",
+          userId: "invited-profile-id",
           teamName: "Unassigned",
           statusLabel: "Invited",
+          statusVariant: "info",
+          accountAction: null,
         }),
       ]),
     );
+  });
+
+  it("maps account lifecycle action hints without exposing raw role, status, or team IDs", () => {
+    const directory = mapOrganizationUsersDirectory({
+      organization: { name: "FieldFlow Demo Motors" },
+      teams: [{ id: "team-id", name: "Field Team" }],
+      currentOrganizationAdminId: "current-admin-id",
+      profiles: [
+        {
+          id: "current-admin-id",
+          display_name: "Current Admin",
+          role: "manager",
+          status: "active",
+          team_id: null,
+          is_organization_admin: true,
+        },
+        {
+          id: "another-admin-id",
+          display_name: "Another Admin",
+          role: "manager",
+          status: "active",
+          team_id: "team-id",
+          is_organization_admin: true,
+        },
+        {
+          id: "active-user-id",
+          display_name: "Active User",
+          role: "sales_executive",
+          status: "active",
+          team_id: "team-id",
+          is_organization_admin: false,
+        },
+        {
+          id: "disabled-user-id",
+          display_name: "Disabled User",
+          role: "sales_executive",
+          status: "disabled",
+          team_id: "team-id",
+          is_organization_admin: false,
+        },
+        {
+          id: "invited-user-id",
+          display_name: "Invited User",
+          role: "sales_executive",
+          status: "invited",
+          team_id: null,
+          is_organization_admin: false,
+        },
+        {
+          id: "malformed-status-user-id",
+          display_name: "Malformed Status User",
+          role: "sales_executive",
+          status: "archived" as never,
+          team_id: "team-id",
+          is_organization_admin: false,
+        },
+      ],
+    });
+
+    expect(directory.users).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: "active-user-id",
+          name: "Active User",
+          accountAction: "disable",
+        }),
+        expect.objectContaining({
+          userId: "disabled-user-id",
+          name: "Disabled User",
+          statusLabel: "Disabled",
+          statusVariant: "neutral",
+          accountAction: "reactivate",
+        }),
+        expect.objectContaining({
+          userId: "invited-user-id",
+          name: "Invited User",
+          accountAction: null,
+        }),
+        expect.objectContaining({
+          userId: "malformed-status-user-id",
+          name: "Malformed Status User",
+          statusLabel: "Unavailable",
+          statusVariant: "neutral",
+          accountAction: null,
+        }),
+        expect.objectContaining({
+          userId: "another-admin-id",
+          name: "Another Admin",
+          accountAction: null,
+        }),
+        expect.objectContaining({
+          userId: "current-admin-id",
+          name: "Current Admin",
+          accountAction: null,
+        }),
+      ]),
+    );
+
+    for (const user of directory.users) {
+      expect(user).not.toHaveProperty("role");
+      expect(user).not.toHaveProperty("status");
+      expect(user).not.toHaveProperty("teamId");
+      expect(user).not.toHaveProperty("team_id");
+      expect(user).not.toHaveProperty("organizationId");
+      expect(user).not.toHaveProperty("organization_id");
+    }
   });
 });

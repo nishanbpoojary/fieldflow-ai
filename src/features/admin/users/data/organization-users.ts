@@ -5,11 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 
 import type {
   OrganizationUserProfileRow,
+  OrganizationUserAccountAction,
   OrganizationUsersDirectoryData,
   OrganizationUsersDirectoryResult,
   OrganizationUserRecord,
   OrganizationUserRole,
-  OrganizationUserStatus,
+  OrganizationUserStatusVariant,
   OrganizationUserTeamRow,
 } from "@/features/admin/users/types";
 
@@ -21,16 +22,23 @@ function formatRole(role: OrganizationUserRole) {
   return role === "manager" ? "Manager" : "Sales Executive";
 }
 
-function formatStatus(status: OrganizationUserStatus) {
+function formatStatus(status: string): {
+  label: string;
+  variant: OrganizationUserStatusVariant;
+} {
   if (status === "active") {
-    return "Active";
+    return { label: "Active", variant: "success" };
   }
 
   if (status === "disabled") {
-    return "Disabled";
+    return { label: "Disabled", variant: "neutral" };
   }
 
-  return "Invited";
+  if (status === "invited") {
+    return { label: "Invited", variant: "info" };
+  }
+
+  return { label: "Unavailable", variant: "neutral" };
 }
 
 function getTeamName(
@@ -48,26 +56,55 @@ function getTeamName(
   return "Unassigned";
 }
 
+function getAccountAction(
+  profile: OrganizationUserProfileRow,
+  currentOrganizationAdminId: string,
+): OrganizationUserAccountAction {
+  if (
+    profile.id === currentOrganizationAdminId ||
+    profile.is_organization_admin
+  ) {
+    return null;
+  }
+
+  if (profile.status === "active") {
+    return "disable";
+  }
+
+  if (profile.status === "disabled") {
+    return "reactivate";
+  }
+
+  return null;
+}
+
 export function mapOrganizationUsersDirectory({
   organization,
   teams,
   profiles,
+  currentOrganizationAdminId,
 }: {
   organization: OrganizationRow;
   teams: OrganizationUserTeamRow[];
   profiles: OrganizationUserProfileRow[];
+  currentOrganizationAdminId: string;
 }): OrganizationUsersDirectoryData {
   const teamNamesById = new Map(teams.map((team) => [team.id, team.name]));
   const users = profiles
-    .map<OrganizationUserRecord>((profile) => ({
-      name: profile.display_name,
-      role: profile.role,
-      roleLabel: formatRole(profile.role),
-      status: profile.status,
-      statusLabel: formatStatus(profile.status),
-      teamName: getTeamName(profile, teamNamesById),
-      isOrganizationAdmin: profile.is_organization_admin,
-    }))
+    .map<OrganizationUserRecord>((profile) => {
+      const status = formatStatus(profile.status);
+
+      return {
+        userId: profile.id,
+        name: profile.display_name,
+        roleLabel: formatRole(profile.role),
+        statusLabel: status.label,
+        statusVariant: status.variant,
+        teamName: getTeamName(profile, teamNamesById),
+        isOrganizationAdmin: profile.is_organization_admin,
+        accountAction: getAccountAction(profile, currentOrganizationAdminId),
+      };
+    })
     .sort((left, right) => left.name.localeCompare(right.name));
 
   return {
@@ -75,9 +112,13 @@ export function mapOrganizationUsersDirectory({
     inviteTeams: teams.map((team) => ({ id: team.id, name: team.name })),
     summary: {
       totalUsers: users.length,
-      activeUsers: users.filter((user) => user.status === "active").length,
-      invitedUsers: users.filter((user) => user.status === "invited").length,
-      disabledUsers: users.filter((user) => user.status === "disabled").length,
+      activeUsers: profiles.filter((profile) => profile.status === "active")
+        .length,
+      invitedUsers: profiles.filter((profile) => profile.status === "invited")
+        .length,
+      disabledUsers: profiles.filter(
+        (profile) => profile.status === "disabled",
+      ).length,
     },
     users,
   };
@@ -102,7 +143,7 @@ export async function getOrganizationUsersDirectory(
     supabase
       .from("profiles")
       .select(
-        "display_name, role, status, team_id, is_organization_admin",
+        "id, display_name, role, status, team_id, is_organization_admin",
       )
       .eq("organization_id", organizationAdmin.organizationId)
       .order("display_name", { ascending: true }),
@@ -123,6 +164,7 @@ export async function getOrganizationUsersDirectory(
       organization: organizationResult.data,
       teams: teamsResult.data ?? [],
       profiles: profilesResult.data ?? [],
+      currentOrganizationAdminId: organizationAdmin.id,
     }),
   };
 }
