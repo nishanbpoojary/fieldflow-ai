@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 import { AppSidebar } from "@/features/dashboard/components/app-sidebar";
 import type { OrganizationAdminContext } from "@/lib/auth/organization-admin";
 
@@ -36,6 +40,113 @@ const invitationStatusBadgeClasses: Record<
   neutral: "border-slate-200 bg-slate-100 text-slate-600",
   danger: "border-rose-200 bg-rose-50 text-rose-700",
 };
+
+type RevokeInvitationResult =
+  | "revoked"
+  | "already_revoked"
+  | "already_expired"
+  | "invalid_request"
+  | "unauthenticated"
+  | "forbidden"
+  | "unavailable";
+
+type RevokeMessageTone = "success" | "error";
+
+type RevokeResolvedState =
+  | { statusLabel: "Revoked"; statusVariant: "neutral"; canRevoke: false }
+  | { statusLabel: "Expired"; statusVariant: "warning"; canRevoke: false };
+
+const revokeInvitationMessages: Record<
+  RevokeInvitationResult,
+  { tone: RevokeMessageTone; message: string }
+> = {
+  revoked: { tone: "success", message: "Invitation revoked." },
+  already_revoked: {
+    tone: "success",
+    message: "Invitation was already revoked.",
+  },
+  already_expired: {
+    tone: "success",
+    message: "Invitation has already expired.",
+  },
+  invalid_request: {
+    tone: "error",
+    message: "Unable to revoke this invitation.",
+  },
+  unauthenticated: { tone: "error", message: "Please sign in again." },
+  forbidden: {
+    tone: "error",
+    message: "You do not have permission to revoke invitations.",
+  },
+  unavailable: {
+    tone: "error",
+    message: "Invitations are currently unavailable.",
+  },
+};
+
+const knownRevokeResults = new Set<RevokeInvitationResult>(
+  Object.keys(revokeInvitationMessages) as RevokeInvitationResult[],
+);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function buildRevokeInvitationRequestPayload(invitationId: string) {
+  return { invitationId };
+}
+
+export function parseRevokeInvitationApiResult(
+  body: unknown,
+): RevokeInvitationResult {
+  if (
+    !isRecord(body) ||
+    Object.keys(body).length !== 1 ||
+    typeof body.result !== "string" ||
+    !knownRevokeResults.has(body.result as RevokeInvitationResult)
+  ) {
+    return "unavailable";
+  }
+
+  return body.result as RevokeInvitationResult;
+}
+
+export function getRevokeInvitationResultMessage(
+  result: RevokeInvitationResult,
+) {
+  return revokeInvitationMessages[result];
+}
+
+export function getResolvedInvitationState(
+  result: RevokeInvitationResult,
+): RevokeResolvedState | null {
+  if (result === "revoked" || result === "already_revoked") {
+    return {
+      statusLabel: "Revoked",
+      statusVariant: "neutral",
+      canRevoke: false,
+    };
+  }
+
+  if (result === "already_expired") {
+    return {
+      statusLabel: "Expired",
+      statusVariant: "warning",
+      canRevoke: false,
+    };
+  }
+
+  return null;
+}
+
+export function applyRevokeResultToInvitation(
+  invitation: OrganizationInvitationRecord,
+  result: RevokeInvitationResult,
+): OrganizationInvitationRecord {
+  const resolvedState = getResolvedInvitationState(result);
+
+  return resolvedState ? { ...invitation, ...resolvedState } : invitation;
+}
 
 export function OrganizationUsersWorkspace({
   organizationAdmin,
@@ -197,6 +308,38 @@ function InvitationsSection({
 }: {
   result: OrganizationInvitationsResult;
 }) {
+  const [invitations, setInvitations] = useState(
+    result.status === "ready" ? result.invitations : [],
+  );
+  const [message, setMessage] = useState<{
+    tone: RevokeMessageTone;
+    text: string;
+  } | null>(null);
+
+  function handleRevokeResolved(
+    invitationId: string,
+    result: RevokeInvitationResult,
+  ) {
+    const resultMessage = getRevokeInvitationResultMessage(result);
+    const resolvedState = getResolvedInvitationState(result);
+
+    setMessage({ tone: resultMessage.tone, text: resultMessage.message });
+
+    if (!resolvedState) {
+      return;
+    }
+
+    setInvitations((currentInvitations) =>
+      currentInvitations.map((invitation) =>
+        invitation.invitationId === invitationId
+          ? applyRevokeResultToInvitation(invitation, result)
+          : invitation,
+      ),
+    );
+  }
+
+  const readyInvitations = result.status === "ready" ? invitations : [];
+
   return (
     <section
       aria-labelledby="organization-invitations-title"
@@ -215,16 +358,29 @@ function InvitationsSection({
           </h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
             Passive invitation metadata for this organization. This section
-            does not include invite links or lifecycle action controls.
+            does not include invite links, resend controls, or action menus.
           </p>
         </div>
         {result.status === "ready" ? (
           <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-            {result.invitations.length}{" "}
-            {result.invitations.length === 1 ? "invitation" : "invitations"}
+            {invitations.length}{" "}
+            {invitations.length === 1 ? "invitation" : "invitations"}
           </span>
         ) : null}
       </div>
+
+      {message ? (
+        <p
+          role={message.tone === "error" ? "alert" : "status"}
+          className={`mt-5 rounded-xl border px-3 py-2 text-sm font-medium ${
+            message.tone === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-rose-200 bg-rose-50 text-rose-700"
+          }`}
+        >
+          {message.text}
+        </p>
+      ) : null}
 
       {result.status === "unavailable" ? (
         <OrganizationUsersState
@@ -232,14 +388,17 @@ function InvitationsSection({
           description="We could not load invitation records right now. The user directory remains available when its data loads successfully."
           tone="warning"
         />
-      ) : result.invitations.length === 0 ? (
+      ) : readyInvitations.length === 0 ? (
         <OrganizationUsersState
           title="No invitations have been created yet"
           description="New organization invitations will appear here after they are created."
           tone="empty"
         />
       ) : (
-        <InvitationDirectory invitations={result.invitations} />
+        <InvitationDirectory
+          invitations={readyInvitations}
+          onRevokeResolved={handleRevokeResolved}
+        />
       )}
     </section>
   );
@@ -247,8 +406,13 @@ function InvitationsSection({
 
 function InvitationDirectory({
   invitations,
+  onRevokeResolved,
 }: {
   invitations: OrganizationInvitationRecord[];
+  onRevokeResolved: (
+    invitationId: string,
+    result: RevokeInvitationResult,
+  ) => void;
 }) {
   return (
     <>
@@ -267,6 +431,7 @@ function InvitationDirectory({
               <TableHeader>Status</TableHeader>
               <TableHeader>Created</TableHeader>
               <TableHeader>Expires</TableHeader>
+              <TableHeader>Actions</TableHeader>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
@@ -284,6 +449,12 @@ function InvitationDirectory({
                 </TableCell>
                 <TableCell>
                   <DateText value={invitation.expiresAt} />
+                </TableCell>
+                <TableCell>
+                  <InvitationRevokeButton
+                    invitation={invitation}
+                    onResolved={onRevokeResolved}
+                  />
                 </TableCell>
               </tr>
             ))}
@@ -323,6 +494,17 @@ function InvitationDirectory({
                 label="Expires"
                 value={<DateText value={invitation.expiresAt} />}
               />
+              {invitation.canRevoke ? (
+                <InvitationDetail
+                  label="Action"
+                  value={
+                    <InvitationRevokeButton
+                      invitation={invitation}
+                      onResolved={onRevokeResolved}
+                    />
+                  }
+                />
+              ) : null}
             </dl>
           </article>
         ))}
@@ -386,6 +568,68 @@ function InvitationStatusBadge({
     >
       {invitation.statusLabel}
     </span>
+  );
+}
+
+export function InvitationRevokeButton({
+  invitation,
+  onResolved,
+}: {
+  invitation: OrganizationInvitationRecord;
+  onResolved: (invitationId: string, result: RevokeInvitationResult) => void;
+}) {
+  const [isPending, setIsPending] = useState(false);
+
+  if (!invitation.canRevoke) {
+    return <span className="text-sm text-slate-400">No action</span>;
+  }
+
+  async function handleRevoke() {
+    if (isPending || !invitation.canRevoke) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Revoke the invitation for ${invitation.invitedEmail}?`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setIsPending(true);
+
+    try {
+      const response = await fetch("/api/admin/invitations/revoke", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          buildRevokeInvitationRequestPayload(invitation.invitationId),
+        ),
+      });
+      const body = (await response.json()) as unknown;
+      const result = parseRevokeInvitationApiResult(body);
+
+      onResolved(invitation.invitationId, result);
+    } catch {
+      onResolved(invitation.invitationId, "unavailable");
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleRevoke}
+      disabled={isPending}
+      className="inline-flex min-h-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-300 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {isPending ? "Revoking..." : "Revoke"}
+    </button>
   );
 }
 
