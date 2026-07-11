@@ -910,6 +910,14 @@ export type Database = {
         Returns: Database["public"]["Enums"]["app_role"]
       }
       current_user_team_id: { Args: never; Returns: string }
+      disable_organization_user: {
+        Args: { p_actor_profile_id: string; p_target_profile_id: string }
+        Returns: {
+          outcome: string
+          profile_status: Database["public"]["Enums"]["profile_status"]
+          target_profile_id: string
+        }[]
+      }
       expire_organization_invitation: {
         Args: { p_actor_profile_id: string; p_invitation_id: string }
         Returns: {
@@ -948,6 +956,14 @@ export type Database = {
           newly_created: boolean
           outcome: string
           resend_count: number
+        }[]
+      }
+      reactivate_organization_user: {
+        Args: { p_actor_profile_id: string; p_target_profile_id: string }
+        Returns: {
+          outcome: string
+          profile_status: Database["public"]["Enums"]["profile_status"]
+          target_profile_id: string
         }[]
       }
       record_organization_invitation_resend_failure: {
