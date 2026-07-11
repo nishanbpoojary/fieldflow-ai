@@ -44,10 +44,10 @@ const readyDirectory = {
     },
   ],
   summary: {
-    totalUsers: 1,
+    totalUsers: 3,
     activeUsers: 1,
-    invitedUsers: 0,
-    disabledUsers: 0,
+    invitedUsers: 1,
+    disabledUsers: 1,
   },
   users: [
     {
@@ -59,6 +59,26 @@ const readyDirectory = {
       teamName: "Metro North",
       isOrganizationAdmin: false,
       accountAction: "disable" as const,
+    },
+    {
+      userId: "88888888-8888-4888-8888-888888888888",
+      name: "Disabled User",
+      roleLabel: "Manager",
+      statusLabel: "Disabled",
+      statusVariant: "neutral" as const,
+      teamName: "Metro South",
+      isOrganizationAdmin: false,
+      accountAction: "reactivate" as const,
+    },
+    {
+      userId: "77777777-7777-4777-8777-777777777777",
+      name: "Invited User",
+      roleLabel: "Sales Executive",
+      statusLabel: "Invited",
+      statusVariant: "info" as const,
+      teamName: "Unassigned",
+      isOrganizationAdmin: false,
+      accountAction: null,
     },
   ],
 };
@@ -88,7 +108,14 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("Metro South");
     expect(markup).toContain("Read-only user directory");
     expect(markup).toContain("Maya Chen");
+    expect(markup).toContain("Disabled User");
+    expect(markup).toContain("Invited User");
+    expect(markup).toContain(">Disable</button>");
+    expect(markup).toContain(">Reactivate</button>");
+    expect(markup).toContain("No action");
     expect(markup).not.toContain("99999999-9999-4999-8999-999999999999");
+    expect(markup).not.toContain("88888888-8888-4888-8888-888888888888");
+    expect(markup).not.toContain("77777777-7777-4777-8777-777777777777");
     expect(markup).not.toContain("organizationId");
     expect(markup).not.toContain("actorProfileId");
     expect(markup).not.toContain("invitation_id");
@@ -101,8 +128,7 @@ describe("OrganizationUsersWorkspace", () => {
     expect(userDirectoryMarkup).not.toContain(
       "/api/admin/users/reactivate",
     );
-    expect(userDirectoryMarkup).not.toContain(">Disable</button>");
-    expect(userDirectoryMarkup).not.toContain(">Reactivate</button>");
+    expect(userDirectoryMarkup).not.toContain("userId");
   });
 
   it("renders safe invitation rows without IDs, tokens, links, or resend controls", () => {
