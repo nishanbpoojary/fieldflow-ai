@@ -160,6 +160,8 @@ Organization Admin invitations follow this path:
 
 The browser sends only safe invitation and completion fields. Server routes derive organization, actor, recipient, and assignment context from authenticated profiles and database RPCs. See [`docs/invitation-workflow.md`](docs/invitation-workflow.md) for the operational setup, Supabase Auth checklist, email template format, local smoke test, production readiness checklist, and safe troubleshooting notes.
 
+The Admin Users page also shows safe invitation metadata for the current organization. Organization Admins can revoke eligible active invitations through the protected `/api/admin/invitations/revoke` route, which receives only `invitationId`. Expired-by-date, accepted, and already-revoked invitations are displayed as non-actionable.
+
 ## Testing and CI
 
 The test suite focuses on deterministic business logic and API boundaries:

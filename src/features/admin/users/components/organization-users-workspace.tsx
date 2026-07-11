@@ -354,11 +354,12 @@ function InvitationsSection({
             id="organization-invitations-title"
             className="mt-1 text-lg font-semibold tracking-tight text-slate-950"
           >
-            Read-only invitation list
+            Invitation list
           </h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
-            Passive invitation metadata for this organization. This section
-            does not include invite links, resend controls, or action menus.
+            Invitation metadata for this organization. Revoke is available only
+            for eligible active invitations. Expired, accepted, and revoked
+            invitations cannot be revoked.
           </p>
         </div>
         {result.status === "ready" ? (

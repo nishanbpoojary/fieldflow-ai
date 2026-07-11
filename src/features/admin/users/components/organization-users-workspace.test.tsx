@@ -90,7 +90,7 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).not.toContain("expiresAt");
   });
 
-  it("renders safe passive invitation rows without IDs, tokens, or action controls", () => {
+  it("renders safe invitation rows without IDs, tokens, links, or resend controls", () => {
     const markup = renderToStaticMarkup(
       <OrganizationUsersWorkspace
         organizationAdmin={organizationAdmin}
@@ -178,7 +178,10 @@ describe("OrganizationUsersWorkspace", () => {
       />,
     );
 
-    expect(markup).toContain("Read-only invitation list");
+    expect(markup).toContain("Invitation list");
+    expect(markup).toContain(
+      "Revoke is available only for eligible active invitations",
+    );
     expect(markup).toContain("manager@example.com");
     expect(markup).toContain("maya@example.com");
     expect(markup).toContain("expired-sent@example.com");
@@ -195,7 +198,7 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("2026-07-04");
     expect(markup.match(/>Revoke<\/button>/g)).toHaveLength(4);
     const invitationSectionMarkup = markup.slice(
-      markup.indexOf("Read-only invitation list"),
+      markup.indexOf("Invitation list"),
       markup.indexOf("Organization profile status"),
     );
     expect(markup).not.toContain("invitation-id");
