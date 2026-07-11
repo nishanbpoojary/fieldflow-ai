@@ -11,6 +11,7 @@ import type {
   OrganizationInvitationsResult,
 } from "@/features/admin/invitations/data/organization-invitations";
 import type {
+  OrganizationUserAccountAction,
   OrganizationUserRecord,
   OrganizationUsersDirectoryData,
   OrganizationUsersDirectoryResult,
@@ -91,12 +92,113 @@ const knownRevokeResults = new Set<RevokeInvitationResult>(
   Object.keys(revokeInvitationMessages) as RevokeInvitationResult[],
 );
 
+type DisableUserResult =
+  | "disabled"
+  | "already_disabled"
+  | "not_allowed"
+  | "invalid_request"
+  | "unauthenticated"
+  | "forbidden"
+  | "unavailable";
+
+type ReactivateUserResult =
+  | "reactivated"
+  | "already_active"
+  | "manager_unavailable"
+  | "not_allowed"
+  | "invalid_request"
+  | "unauthenticated"
+  | "forbidden"
+  | "unavailable";
+
+type UserAccountLifecycleResult = DisableUserResult | ReactivateUserResult;
+type UserAccountLifecycleMessageTone = "success" | "error";
+
+const disableUserMessages: Record<
+  DisableUserResult,
+  { tone: UserAccountLifecycleMessageTone; message: string }
+> = {
+  disabled: { tone: "success", message: "User disabled." },
+  already_disabled: {
+    tone: "success",
+    message: "User was already disabled.",
+  },
+  not_allowed: {
+    tone: "error",
+    message: "This user cannot be changed here.",
+  },
+  invalid_request: {
+    tone: "error",
+    message: "Unable to update this user.",
+  },
+  unauthenticated: { tone: "error", message: "Please sign in again." },
+  forbidden: {
+    tone: "error",
+    message: "You do not have permission to change user access.",
+  },
+  unavailable: {
+    tone: "error",
+    message: "User access changes are currently unavailable.",
+  },
+};
+
+const reactivateUserMessages: Record<
+  ReactivateUserResult,
+  { tone: UserAccountLifecycleMessageTone; message: string }
+> = {
+  reactivated: { tone: "success", message: "User reactivated." },
+  already_active: {
+    tone: "success",
+    message: "User was already active.",
+  },
+  manager_unavailable: {
+    tone: "error",
+    message: "A manager is already assigned to this team.",
+  },
+  not_allowed: {
+    tone: "error",
+    message: "This user cannot be changed here.",
+  },
+  invalid_request: {
+    tone: "error",
+    message: "Unable to update this user.",
+  },
+  unauthenticated: { tone: "error", message: "Please sign in again." },
+  forbidden: {
+    tone: "error",
+    message: "You do not have permission to change user access.",
+  },
+  unavailable: {
+    tone: "error",
+    message: "User access changes are currently unavailable.",
+  },
+};
+
+const knownDisableUserResults = new Set<DisableUserResult>(
+  Object.keys(disableUserMessages) as DisableUserResult[],
+);
+const knownReactivateUserResults = new Set<ReactivateUserResult>(
+  Object.keys(reactivateUserMessages) as ReactivateUserResult[],
+);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function buildRevokeInvitationRequestPayload(invitationId: string) {
   return { invitationId };
+}
+
+export function buildUserAccountLifecycleRequestPayload(userId: string) {
+  return { userId };
+}
+
+export function getUserAccountLifecycleRoute(
+  accountAction: Exclude<OrganizationUserAccountAction, null>,
+) {
+  return accountAction === "disable"
+    ? "/api/admin/users/disable"
+    : "/api/admin/users/reactivate";
 }
 
 export function parseRevokeInvitationApiResult(
@@ -118,6 +220,52 @@ export function getRevokeInvitationResultMessage(
   result: RevokeInvitationResult,
 ) {
   return revokeInvitationMessages[result];
+}
+
+export function parseUserAccountLifecycleApiResult(
+  accountAction: Exclude<OrganizationUserAccountAction, null>,
+  body: unknown,
+): UserAccountLifecycleResult {
+  if (
+    !isRecord(body) ||
+    Object.keys(body).length !== 1 ||
+    typeof body.result !== "string"
+  ) {
+    return "unavailable";
+  }
+
+  if (
+    accountAction === "disable" &&
+    knownDisableUserResults.has(body.result as DisableUserResult)
+  ) {
+    return body.result as DisableUserResult;
+  }
+
+  if (
+    accountAction === "reactivate" &&
+    knownReactivateUserResults.has(body.result as ReactivateUserResult)
+  ) {
+    return body.result as ReactivateUserResult;
+  }
+
+  return "unavailable";
+}
+
+export function getUserAccountLifecycleResultMessage(
+  accountAction: Exclude<OrganizationUserAccountAction, null>,
+  result: UserAccountLifecycleResult,
+) {
+  if (accountAction === "disable") {
+    return (
+      disableUserMessages[result as DisableUserResult] ??
+      disableUserMessages.unavailable
+    );
+  }
+
+  return (
+    reactivateUserMessages[result as ReactivateUserResult] ??
+    reactivateUserMessages.unavailable
+  );
 }
 
 export function getResolvedInvitationState(
@@ -149,6 +297,38 @@ export function applyRevokeResultToInvitation(
   const resolvedState = getResolvedInvitationState(result);
 
   return resolvedState ? { ...invitation, ...resolvedState } : invitation;
+}
+
+export function applyUserAccountLifecycleResultToUser(
+  user: OrganizationUserRecord,
+  accountAction: Exclude<OrganizationUserAccountAction, null>,
+  result: UserAccountLifecycleResult,
+): OrganizationUserRecord {
+  if (
+    accountAction === "disable" &&
+    (result === "disabled" || result === "already_disabled")
+  ) {
+    return {
+      ...user,
+      statusLabel: "Disabled",
+      statusVariant: "neutral",
+      accountAction: "reactivate",
+    };
+  }
+
+  if (
+    accountAction === "reactivate" &&
+    (result === "reactivated" || result === "already_active")
+  ) {
+    return {
+      ...user,
+      statusLabel: "Active",
+      statusVariant: "success",
+      accountAction: "disable",
+    };
+  }
+
+  return user;
 }
 
 export function OrganizationUsersWorkspace({
@@ -222,6 +402,47 @@ function OrganizationUsersContent({
   data: OrganizationUsersDirectoryData;
   invitationsResult: OrganizationInvitationsResult;
 }) {
+  const [users, setUsers] = useState(data.users);
+  const [accountMessage, setAccountMessage] = useState<{
+    tone: UserAccountLifecycleMessageTone;
+    text: string;
+  } | null>(null);
+  const summary = {
+    totalUsers: users.length,
+    activeUsers: users.filter((user) => user.statusLabel === "Active").length,
+    invitedUsers: users.filter((user) => user.statusLabel === "Invited")
+      .length,
+    disabledUsers: users.filter((user) => user.statusLabel === "Disabled")
+      .length,
+  };
+
+  function handleUserAccountLifecycleResolved(
+    userId: string,
+    accountAction: Exclude<OrganizationUserAccountAction, null>,
+    result: UserAccountLifecycleResult,
+  ) {
+    const resultMessage = getUserAccountLifecycleResultMessage(
+      accountAction,
+      result,
+    );
+
+    setAccountMessage({
+      tone: resultMessage.tone,
+      text: resultMessage.message,
+    });
+    setUsers((currentUsers) =>
+      currentUsers.map((user) =>
+        user.userId === userId
+          ? applyUserAccountLifecycleResultToUser(
+              user,
+              accountAction,
+              result,
+            )
+          : user,
+      ),
+    );
+  }
+
   return (
     <div className="mt-6 space-y-6">
       <section className="relative overflow-hidden rounded-2xl bg-slate-950 px-5 py-6 text-white shadow-lg shadow-slate-300/50 sm:px-7 sm:py-7">
@@ -259,7 +480,7 @@ function OrganizationUsersContent({
             Organization profile status
           </h2>
         </div>
-        <SummaryGrid summary={data.summary} />
+        <SummaryGrid summary={summary} />
       </section>
 
       <section
@@ -283,18 +504,34 @@ function OrganizationUsersContent({
             </p>
           </div>
           <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-            {data.users.length} {data.users.length === 1 ? "user" : "users"}
+            {users.length} {users.length === 1 ? "user" : "users"}
           </span>
         </div>
 
-        {data.users.length === 0 ? (
+        {accountMessage ? (
+          <p
+            role={accountMessage.tone === "error" ? "alert" : "status"}
+            className={`mt-5 rounded-xl border px-3 py-2 text-sm font-medium ${
+              accountMessage.tone === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+          >
+            {accountMessage.text}
+          </p>
+        ) : null}
+
+        {users.length === 0 ? (
           <OrganizationUsersState
             title="No organization users found"
             description="This organization does not currently have profile records to display."
             tone="empty"
           />
         ) : (
-          <UserDirectory users={data.users} />
+          <UserDirectory
+            users={users}
+            onAccountLifecycleResolved={handleUserAccountLifecycleResolved}
+          />
         )}
       </section>
 
@@ -660,7 +897,17 @@ function DateText({ value }: { value: string }) {
   return <time dateTime={value}>{value.slice(0, 10)}</time>;
 }
 
-function UserDirectory({ users }: { users: OrganizationUserRecord[] }) {
+function UserDirectory({
+  users,
+  onAccountLifecycleResolved,
+}: {
+  users: OrganizationUserRecord[];
+  onAccountLifecycleResolved: (
+    userId: string,
+    accountAction: Exclude<OrganizationUserAccountAction, null>,
+    result: UserAccountLifecycleResult,
+  ) => void;
+}) {
   return (
     <>
       <div className="mt-5 hidden overflow-hidden rounded-xl border border-slate-200 md:block">
@@ -676,6 +923,7 @@ function UserDirectory({ users }: { users: OrganizationUserRecord[] }) {
               <TableHeader>Team</TableHeader>
               <TableHeader>Account Status</TableHeader>
               <TableHeader>Organization Admin</TableHeader>
+              <TableHeader>Actions</TableHeader>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
@@ -695,6 +943,12 @@ function UserDirectory({ users }: { users: OrganizationUserRecord[] }) {
                   ) : (
                     <span className="text-sm text-slate-500">No</span>
                   )}
+                </TableCell>
+                <TableCell>
+                  <UserAccountLifecycleAction
+                    user={user}
+                    onResolved={onAccountLifecycleResolved}
+                  />
                 </TableCell>
               </tr>
             ))}
@@ -734,11 +988,96 @@ function UserDirectory({ users }: { users: OrganizationUserRecord[] }) {
                   {user.teamName}
                 </dd>
               </div>
+              {user.accountAction ? (
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Action
+                  </dt>
+                  <dd className="mt-1 font-semibold text-slate-800">
+                    <UserAccountLifecycleAction
+                      user={user}
+                      onResolved={onAccountLifecycleResolved}
+                    />
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </article>
         ))}
       </div>
     </>
+  );
+}
+
+export function UserAccountLifecycleAction({
+  user,
+  onResolved,
+}: {
+  user: OrganizationUserRecord;
+  onResolved: (
+    userId: string,
+    accountAction: Exclude<OrganizationUserAccountAction, null>,
+    result: UserAccountLifecycleResult,
+  ) => void;
+}) {
+  const [isPending, setIsPending] = useState(false);
+
+  if (!user.accountAction) {
+    return <span className="text-sm text-slate-400">No action</span>;
+  }
+
+  const accountAction = user.accountAction;
+  const label = accountAction === "disable" ? "Disable" : "Reactivate";
+  const pendingLabel =
+    accountAction === "disable" ? "Disabling..." : "Reactivating...";
+
+  async function handleAction() {
+    if (isPending) {
+      return;
+    }
+
+    const confirmed = window.confirm(`${label} access for ${user.name}?`);
+
+    if (!confirmed) {
+      return;
+    }
+
+    setIsPending(true);
+
+    try {
+      const response = await fetch(getUserAccountLifecycleRoute(accountAction), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          buildUserAccountLifecycleRequestPayload(user.userId),
+        ),
+      });
+      const body = (await response.json()) as unknown;
+      const result = parseUserAccountLifecycleApiResult(accountAction, body);
+
+      onResolved(user.userId, accountAction, result);
+    } catch {
+      onResolved(user.userId, accountAction, "unavailable");
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleAction}
+      disabled={isPending}
+      className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+        accountAction === "disable"
+          ? "border-rose-200 bg-rose-50 text-rose-700 hover:border-rose-300 hover:bg-rose-100 focus-visible:outline-rose-500"
+          : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline-emerald-500"
+      }`}
+    >
+      {isPending ? pendingLabel : label}
+    </button>
   );
 }
 
