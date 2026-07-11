@@ -52,6 +52,9 @@ const organizationAdmin: OrganizationAdminContext = {
 };
 
 const createClientMock = vi.mocked(createClient);
+const evaluationTime = new Date("2026-06-28T00:00:00.000Z");
+const futureExpiry = "2026-07-04T10:00:00.000Z";
+const pastExpiry = "2026-06-20T10:00:00.000Z";
 
 function invitationRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -62,7 +65,7 @@ function invitationRow(overrides: Record<string, unknown> = {}) {
     job_title: "Sales Executive",
     status: "sent",
     created_at: "2026-06-27T10:00:00.000Z",
-    expires_at: "2026-07-04T10:00:00.000Z",
+    expires_at: futureExpiry,
     ...overrides,
   };
 }
@@ -144,6 +147,7 @@ describe("organization invitations data", () => {
 
   it("maps rows through trusted team names without exposing raw team IDs", () => {
     const invitations = mapOrganizationInvitations({
+      now: evaluationTime,
       teams: [{ id: "team-a", name: "Metro North" }],
       rows: [
         invitationRow({
@@ -195,6 +199,7 @@ describe("organization invitations data", () => {
 
   it("exposes only invitation ID as an action identifier and computes revocability server-side", () => {
     const invitations = mapOrganizationInvitations({
+      now: evaluationTime,
       teams: [{ id: "team-a", name: "Metro North" }],
       rows: [
         invitationRow({ status: "pending" }),
@@ -251,6 +256,62 @@ describe("organization invitations data", () => {
       expect(invitation).not.toHaveProperty("acceptedProfileId");
       expect(invitation).not.toHaveProperty("revokedByProfileId");
     }
+  });
+
+  it("makes live-status invitations revocable only before expiry", () => {
+    const invitations = mapOrganizationInvitations({
+      now: evaluationTime,
+      teams: [{ id: "team-a", name: "Metro North" }],
+      rows: [
+        invitationRow({
+          id: "33333333-3333-4333-8333-333333333333",
+          status: "sent",
+          expires_at: futureExpiry,
+        }),
+        invitationRow({
+          id: "44444444-4444-4444-8444-444444444444",
+          status: "pending",
+          expires_at: futureExpiry,
+        }),
+        invitationRow({
+          id: "55555555-5555-4555-8555-555555555555",
+          status: "send_failed",
+          expires_at: futureExpiry,
+        }),
+        invitationRow({
+          id: "66666666-6666-4666-8666-666666666666",
+          status: "sent",
+          expires_at: pastExpiry,
+        }),
+        invitationRow({
+          id: "77777777-7777-4777-8777-777777777777",
+          status: "pending",
+          expires_at: pastExpiry,
+        }),
+        invitationRow({
+          id: "88888888-8888-4888-8888-888888888888",
+          status: "send_failed",
+          expires_at: pastExpiry,
+        }),
+      ],
+    });
+
+    expect(
+      invitations.map((invitation) => ({
+        canRevoke: invitation.canRevoke,
+        statusLabel: invitation.statusLabel,
+        statusVariant: invitation.statusVariant,
+      })),
+    ).toEqual([
+      { canRevoke: true, statusLabel: "Sent", statusVariant: "progress" },
+      { canRevoke: true, statusLabel: "Pending", statusVariant: "info" },
+      { canRevoke: true, statusLabel: "Send failed", statusVariant: "danger" },
+      { canRevoke: false, statusLabel: "Expired", statusVariant: "warning" },
+      { canRevoke: false, statusLabel: "Expired", statusVariant: "warning" },
+      { canRevoke: false, statusLabel: "Expired", statusVariant: "warning" },
+    ]);
+    expect(JSON.stringify(invitations)).not.toContain("send_failed");
+    expect(JSON.stringify(invitations)).not.toContain('"status"');
   });
 
   it.each([

@@ -119,8 +119,41 @@ function getStatusVariant(status: InvitationStatus): InvitationStatusVariant {
   return "danger";
 }
 
-function canRevokeInvitation(status: InvitationStatus) {
+function isLiveInvitationStatus(status: InvitationStatus) {
   return status === "pending" || status === "sent" || status === "send_failed";
+}
+
+function isFutureTimestamp(value: string, now: Date) {
+  const timestamp = Date.parse(value);
+
+  return Number.isFinite(timestamp) && timestamp > now.getTime();
+}
+
+function getDisplayStatus(
+  status: InvitationStatus,
+  expiresAt: string,
+  now: Date,
+): {
+  canRevoke: boolean;
+  statusLabel: string;
+  statusVariant: InvitationStatusVariant;
+} {
+  const isLive = isLiveInvitationStatus(status);
+  const isFutureExpiry = isFutureTimestamp(expiresAt, now);
+
+  if (isLive && !isFutureExpiry) {
+    return {
+      canRevoke: false,
+      statusLabel: "Expired",
+      statusVariant: "warning" satisfies InvitationStatusVariant,
+    };
+  }
+
+  return {
+    canRevoke: isLive && isFutureExpiry,
+    statusLabel: formatStatus(status),
+    statusVariant: getStatusVariant(status),
+  };
 }
 
 function isInvitationRow(value: unknown): value is InvitationRow {
@@ -143,24 +176,30 @@ function isInvitationRow(value: unknown): value is InvitationRow {
 export function mapOrganizationInvitations({
   rows,
   teams,
+  now = new Date(),
 }: {
   rows: InvitationRow[];
   teams: OrganizationInviteTeamOption[];
+  now?: Date;
 }): OrganizationInvitationRecord[] {
   const teamNamesById = new Map(teams.map((team) => [team.id, team.name]));
 
-  return rows.map((row) => ({
-    invitationId: row.id,
-    invitedEmail: row.normalized_invited_email,
-    roleLabel: formatRole(row.target_role),
-    teamName: teamNamesById.get(row.target_team_id) ?? "Unassigned team",
-    jobTitle: row.job_title,
-    statusLabel: formatStatus(row.status),
-    statusVariant: getStatusVariant(row.status),
-    canRevoke: canRevokeInvitation(row.status),
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-  }));
+  return rows.map((row) => {
+    const displayStatus = getDisplayStatus(row.status, row.expires_at, now);
+
+    return {
+      invitationId: row.id,
+      invitedEmail: row.normalized_invited_email,
+      roleLabel: formatRole(row.target_role),
+      teamName: teamNamesById.get(row.target_team_id) ?? "Unassigned team",
+      jobTitle: row.job_title,
+      statusLabel: displayStatus.statusLabel,
+      statusVariant: displayStatus.statusVariant,
+      canRevoke: displayStatus.canRevoke,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    };
+  });
 }
 
 export async function getOrganizationInvitations(
@@ -182,6 +221,7 @@ export async function getOrganizationInvitations(
     return {
       status: "ready",
       invitations: mapOrganizationInvitations({
+        now: new Date(),
         rows: data,
         teams,
       }),
