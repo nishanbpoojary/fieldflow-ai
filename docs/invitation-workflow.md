@@ -20,11 +20,20 @@ An active Organization Admin invites a Manager or Sales Executive from `/admin/u
 ## Trust boundaries
 
 - Browser invitation form sends only `email`, `role`, `teamId`, and optional `jobTitle`.
+- Browser revoke actions send only `invitationId` to `/api/admin/invitations/revoke`.
 - Browser completion form sends only `displayName` and `password`.
 - The cookie-aware server Supabase client handles `/auth/callback` and recipient session checks.
 - `SUPABASE_SECRET_KEY` is server-only and is read through the lazy Admin client boundary.
 - Database invitation RPCs are authoritative for reservation, lifecycle state, audit events, and profile activation.
 - No privileged key may use a `NEXT_PUBLIC_` name or be imported by Client Components.
+
+## Invitation listing and revoke behavior
+
+`/admin/users` shows a scoped invitation list for active Organization Admins. The list displays only safe operational metadata: invited email, display role, team name, optional job title, display status, created date, and expiry date. It does not show invite links, tokens, Auth user IDs, organization IDs, profile IDs, raw database status values, raw role values, event history, or provider details.
+
+Revoke is available only for eligible active invitations. The UI asks for confirmation before calling `/api/admin/invitations/revoke`, and that route uses the `revoke_organization_invitation` RPC as the authoritative command. Expired-by-date invitations display as `Expired` and do not show Revoke, even if their stored lifecycle row has not yet been transitioned to `expired`. Accepted, expired, and revoked invitations are non-actionable.
+
+Revoke result messages stay intentionally generic and allow-listed, such as `Invitation revoked.`, `Invitation was already revoked.`, `Invitation has already expired.`, or `Invitations are currently unavailable.` The recipient-side eligibility preflight and final `accept_organization_invitation` RPC remain the protections for already-issued links, so revoked or expired invitations cannot activate an account through the normal invite flow.
 
 ## Required environment variable names
 
@@ -86,6 +95,8 @@ Never store SMTP credentials in the repository, browser environment variables, s
 - Add `http://localhost:3000/auth/callback` to Supabase Auth redirect URLs.
 - Sign in as an active Organization Admin and open `/admin/users`.
 - Send one invitation to an authorized team.
+- Confirm the invitation appears in the list with safe metadata only.
+- Revoke only an eligible active invitation when testing revocation, and confirm expired, accepted, or already-revoked rows do not show Revoke.
 - If the UI reports `delivery_state_unknown`, do not retry immediately; ask the recipient to check email first.
 - Open the invite link on the same computer running `localhost`.
 - Use an incognito window or separate browser profile for the invited recipient.
