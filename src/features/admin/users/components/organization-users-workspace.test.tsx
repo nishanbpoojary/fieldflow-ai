@@ -98,24 +98,64 @@ describe("OrganizationUsersWorkspace", () => {
           status: "ready",
           invitations: [
             {
+              invitationId: "33333333-3333-4333-8333-333333333333",
               invitedEmail: "manager@example.com",
               roleLabel: "Manager",
               teamName: "Metro South",
               jobTitle: "Regional Lead",
               statusLabel: "Sent",
               statusVariant: "progress",
+              canRevoke: true,
               createdAt: "2026-06-27T10:00:00.000Z",
               expiresAt: "2026-07-04T10:00:00.000Z",
             },
             {
+              invitationId: "44444444-4444-4444-8444-444444444444",
               invitedEmail: "maya@example.com",
               roleLabel: "Sales Executive",
               teamName: "Unassigned team",
               jobTitle: null,
               statusLabel: "Pending",
               statusVariant: "info",
+              canRevoke: true,
               createdAt: "2026-06-26T10:00:00.000Z",
               expiresAt: "2026-07-03T10:00:00.000Z",
+            },
+            {
+              invitationId: "55555555-5555-4555-8555-555555555555",
+              invitedEmail: "accepted@example.com",
+              roleLabel: "Sales Executive",
+              teamName: "Metro North",
+              jobTitle: null,
+              statusLabel: "Accepted",
+              statusVariant: "success",
+              canRevoke: false,
+              createdAt: "2026-06-25T10:00:00.000Z",
+              expiresAt: "2026-07-02T10:00:00.000Z",
+            },
+            {
+              invitationId: "66666666-6666-4666-8666-666666666666",
+              invitedEmail: "expired@example.com",
+              roleLabel: "Manager",
+              teamName: "Metro North",
+              jobTitle: null,
+              statusLabel: "Expired",
+              statusVariant: "warning",
+              canRevoke: false,
+              createdAt: "2026-06-24T10:00:00.000Z",
+              expiresAt: "2026-07-01T10:00:00.000Z",
+            },
+            {
+              invitationId: "77777777-7777-4777-8777-777777777777",
+              invitedEmail: "revoked@example.com",
+              roleLabel: "Sales Executive",
+              teamName: "Metro South",
+              jobTitle: null,
+              statusLabel: "Revoked",
+              statusVariant: "neutral",
+              canRevoke: false,
+              createdAt: "2026-06-23T10:00:00.000Z",
+              expiresAt: "2026-06-30T10:00:00.000Z",
             },
           ],
         }}
@@ -135,13 +175,22 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("Unassigned team");
     expect(markup).toContain("Sent");
     expect(markup).toContain("Pending");
+    expect(markup).toContain("Accepted");
+    expect(markup).toContain("Expired");
+    expect(markup).toContain("Revoked");
     expect(markup).toContain("2026-06-27");
     expect(markup).toContain("2026-07-04");
+    expect(markup.match(/>Revoke<\/button>/g)).toHaveLength(4);
     const invitationSectionMarkup = markup.slice(
       markup.indexOf("Read-only invitation list"),
       markup.indexOf("Organization profile status"),
     );
     expect(markup).not.toContain("invitation-id");
+    expect(markup).not.toContain("33333333-3333-4333-8333-333333333333");
+    expect(markup).not.toContain("44444444-4444-4444-8444-444444444444");
+    expect(markup).not.toContain("55555555-5555-4555-8555-555555555555");
+    expect(markup).not.toContain("66666666-6666-4666-8666-666666666666");
+    expect(markup).not.toContain("77777777-7777-4777-8777-777777777777");
     expect(markup).not.toContain("organization-id");
     expect(markup).not.toContain("actorProfileId");
     expect(markup).not.toContain("acceptedProfileId");
@@ -151,8 +200,8 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).not.toContain("raw database");
     expect(invitationSectionMarkup).not.toContain("sales_executive");
     expect(invitationSectionMarkup).not.toContain("send_failed");
-    expect(markup).not.toContain("Revoke");
     expect(markup).not.toContain("Resend");
+    expect(markup).not.toContain("Action menu");
   });
 
   it("renders invitation empty and unavailable states without hiding the user directory", () => {

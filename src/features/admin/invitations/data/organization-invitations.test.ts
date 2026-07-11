@@ -55,6 +55,7 @@ const createClientMock = vi.mocked(createClient);
 
 function invitationRow(overrides: Record<string, unknown> = {}) {
   return {
+    id: "33333333-3333-4333-8333-333333333333",
     normalized_invited_email: "maya@example.com",
     target_role: "sales_executive",
     target_team_id: "team-a",
@@ -127,7 +128,7 @@ describe("organization invitations data", () => {
       {
         table: "organization_invitations",
         selectedFields:
-          "normalized_invited_email, target_role, target_team_id, job_title, status, created_at, expires_at",
+          "id, normalized_invited_email, target_role, target_team_id, job_title, status, created_at, expires_at",
         filters: [
           {
             column: "organization_id",
@@ -153,6 +154,7 @@ describe("organization invitations data", () => {
           status: "pending",
         }),
         invitationRow({
+          id: "44444444-4444-4444-8444-444444444444",
           normalized_invited_email: "unknown-team@example.com",
           target_team_id: "team-hidden-id",
           status: "send_failed",
@@ -163,18 +165,22 @@ describe("organization invitations data", () => {
     expect(invitations).toEqual([
       expect.objectContaining({
         invitedEmail: "manager@example.com",
+        invitationId: "33333333-3333-4333-8333-333333333333",
         roleLabel: "Manager",
         teamName: "Metro North",
         jobTitle: null,
         statusLabel: "Pending",
         statusVariant: "info",
+        canRevoke: true,
       }),
       expect.objectContaining({
+        invitationId: "44444444-4444-4444-8444-444444444444",
         invitedEmail: "unknown-team@example.com",
         roleLabel: "Sales Executive",
         teamName: "Unassigned team",
         statusLabel: "Send failed",
         statusVariant: "danger",
+        canRevoke: true,
       }),
     ]);
     expect(invitations).toEqual([
@@ -185,6 +191,66 @@ describe("organization invitations data", () => {
     expect(serializedInvitations).not.toContain("team-hidden-id");
     expect(serializedInvitations).not.toContain("sales_executive");
     expect(serializedInvitations).not.toContain("send_failed");
+  });
+
+  it("exposes only invitation ID as an action identifier and computes revocability server-side", () => {
+    const invitations = mapOrganizationInvitations({
+      teams: [{ id: "team-a", name: "Metro North" }],
+      rows: [
+        invitationRow({ status: "pending" }),
+        invitationRow({
+          id: "44444444-4444-4444-8444-444444444444",
+          status: "sent",
+        }),
+        invitationRow({
+          id: "55555555-5555-4555-8555-555555555555",
+          status: "send_failed",
+        }),
+        invitationRow({
+          id: "66666666-6666-4666-8666-666666666666",
+          status: "accepted",
+        }),
+        invitationRow({
+          id: "77777777-7777-4777-8777-777777777777",
+          status: "expired",
+        }),
+        invitationRow({
+          id: "88888888-8888-4888-8888-888888888888",
+          status: "revoked",
+        }),
+      ],
+    });
+
+    expect(invitations.map((invitation) => invitation.canRevoke)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+
+    for (const invitation of invitations) {
+      expect(Object.keys(invitation).sort()).toEqual([
+        "canRevoke",
+        "createdAt",
+        "expiresAt",
+        "invitationId",
+        "invitedEmail",
+        "jobTitle",
+        "roleLabel",
+        "statusLabel",
+        "statusVariant",
+        "teamName",
+      ]);
+      expect(invitation).not.toHaveProperty("role");
+      expect(invitation).not.toHaveProperty("status");
+      expect(invitation).not.toHaveProperty("teamId");
+      expect(invitation).not.toHaveProperty("organizationId");
+      expect(invitation).not.toHaveProperty("actorProfileId");
+      expect(invitation).not.toHaveProperty("acceptedProfileId");
+      expect(invitation).not.toHaveProperty("revokedByProfileId");
+    }
   });
 
   it.each([

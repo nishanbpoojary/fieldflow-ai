@@ -18,6 +18,7 @@ type InvitationStatusVariant =
   | "danger";
 type InvitationRow = Pick<
   Database["public"]["Tables"]["organization_invitations"]["Row"],
+  | "id"
   | "normalized_invited_email"
   | "target_role"
   | "target_team_id"
@@ -28,12 +29,14 @@ type InvitationRow = Pick<
 >;
 
 export interface OrganizationInvitationRecord {
+  invitationId: string;
   invitedEmail: string;
   roleLabel: string;
   teamName: string;
   jobTitle: string | null;
   statusLabel: string;
   statusVariant: InvitationStatusVariant;
+  canRevoke: boolean;
   createdAt: string;
   expiresAt: string;
 }
@@ -43,7 +46,7 @@ export type OrganizationInvitationsResult =
   | { status: "unavailable" };
 
 const safeInvitationFields =
-  "normalized_invited_email, target_role, target_team_id, job_title, status, created_at, expires_at";
+  "id, normalized_invited_email, target_role, target_team_id, job_title, status, created_at, expires_at";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -116,12 +119,17 @@ function getStatusVariant(status: InvitationStatus): InvitationStatusVariant {
   return "danger";
 }
 
+function canRevokeInvitation(status: InvitationStatus) {
+  return status === "pending" || status === "sent" || status === "send_failed";
+}
+
 function isInvitationRow(value: unknown): value is InvitationRow {
   if (!isRecord(value)) {
     return false;
   }
 
   return (
+    typeof value.id === "string" &&
     typeof value.normalized_invited_email === "string" &&
     isInvitationRole(value.target_role) &&
     typeof value.target_team_id === "string" &&
@@ -142,12 +150,14 @@ export function mapOrganizationInvitations({
   const teamNamesById = new Map(teams.map((team) => [team.id, team.name]));
 
   return rows.map((row) => ({
+    invitationId: row.id,
     invitedEmail: row.normalized_invited_email,
     roleLabel: formatRole(row.target_role),
     teamName: teamNamesById.get(row.target_team_id) ?? "Unassigned team",
     jobTitle: row.job_title,
     statusLabel: formatStatus(row.status),
     statusVariant: getStatusVariant(row.status),
+    canRevoke: canRevokeInvitation(row.status),
     createdAt: row.created_at,
     expiresAt: row.expires_at,
   }));
