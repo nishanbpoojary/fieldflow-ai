@@ -15,6 +15,7 @@ export interface OrganizationInviteTeamOption {
 }
 
 export interface OrganizationUserProfileRow {
+  id: string;
   display_name: string;
   role: OrganizationUserRole;
   status: OrganizationUserStatus;
@@ -22,14 +23,18 @@ export interface OrganizationUserProfileRow {
   is_organization_admin: boolean;
 }
 
+export type OrganizationUserAccountAction = "disable" | "reactivate" | null;
+export type OrganizationUserStatusVariant = "success" | "info" | "neutral";
+
 export interface OrganizationUserRecord {
+  userId: string;
   name: string;
-  role: OrganizationUserRole;
   roleLabel: string;
-  status: OrganizationUserStatus;
   statusLabel: string;
+  statusVariant: OrganizationUserStatusVariant;
   teamName: string;
   isOrganizationAdmin: boolean;
+  accountAction: OrganizationUserAccountAction;
 }
 
 export interface OrganizationUsersSummary {

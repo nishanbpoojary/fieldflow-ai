@@ -51,13 +51,14 @@ const readyDirectory = {
   },
   users: [
     {
+      userId: "99999999-9999-4999-8999-999999999999",
       name: "Maya Chen",
-      role: "sales_executive" as const,
       roleLabel: "Sales Executive",
-      status: "active" as const,
       statusLabel: "Active",
+      statusVariant: "success" as const,
       teamName: "Metro North",
       isOrganizationAdmin: false,
+      accountAction: "disable" as const,
     },
   ],
 };
@@ -74,6 +75,10 @@ describe("OrganizationUsersWorkspace", () => {
         }}
       />,
     );
+    const userDirectoryMarkup = markup.slice(
+      markup.indexOf("Read-only user directory"),
+      markup.indexOf("FieldFlow AI organization users"),
+    );
 
     expect(markup).toContain("Send an organization invitation");
     expect(markup).toContain("Email address");
@@ -83,11 +88,21 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("Metro South");
     expect(markup).toContain("Read-only user directory");
     expect(markup).toContain("Maya Chen");
+    expect(markup).not.toContain("99999999-9999-4999-8999-999999999999");
     expect(markup).not.toContain("organizationId");
     expect(markup).not.toContain("actorProfileId");
     expect(markup).not.toContain("invitation_id");
     expect(markup).not.toContain("redirectTo");
     expect(markup).not.toContain("expiresAt");
+    expect(userDirectoryMarkup).not.toContain("sales_executive");
+    expect(userDirectoryMarkup).not.toContain("reactivate_organization_user");
+    expect(userDirectoryMarkup).not.toContain("disable_organization_user");
+    expect(userDirectoryMarkup).not.toContain("/api/admin/users/disable");
+    expect(userDirectoryMarkup).not.toContain(
+      "/api/admin/users/reactivate",
+    );
+    expect(userDirectoryMarkup).not.toContain(">Disable</button>");
+    expect(userDirectoryMarkup).not.toContain(">Reactivate</button>");
   });
 
   it("renders safe invitation rows without IDs, tokens, links, or resend controls", () => {
