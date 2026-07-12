@@ -496,11 +496,12 @@ function OrganizationUsersContent({
               id="organization-users-title"
               className="mt-1 text-lg font-semibold tracking-tight text-slate-950"
             >
-              Read-only user directory
+              User directory
             </h2>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
-              Displayed fields are limited to profile directory information
-              needed for future organization administration.
+              View organization users and manage access for eligible accounts.
+              Organization Admin and invited accounts are protected from these
+              actions.
             </p>
           </div>
           <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">

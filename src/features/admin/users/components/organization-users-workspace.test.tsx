@@ -96,7 +96,7 @@ describe("OrganizationUsersWorkspace", () => {
       />,
     );
     const userDirectoryMarkup = markup.slice(
-      markup.indexOf("Read-only user directory"),
+      markup.indexOf("User directory"),
       markup.indexOf("FieldFlow AI organization users"),
     );
 
@@ -106,7 +106,13 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("Manager");
     expect(markup).toContain("Metro North");
     expect(markup).toContain("Metro South");
-    expect(markup).toContain("Read-only user directory");
+    expect(markup).toContain("User directory");
+    expect(markup).toContain(
+      "View organization users and manage access for eligible accounts.",
+    );
+    expect(markup).toContain(
+      "Organization Admin and invited accounts are protected from these actions.",
+    );
     expect(markup).toContain("Maya Chen");
     expect(markup).toContain("Disabled User");
     expect(markup).toContain("Invited User");

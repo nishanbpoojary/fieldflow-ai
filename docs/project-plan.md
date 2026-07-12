@@ -48,6 +48,7 @@ A sales executive must only access records assigned to them or created within th
 - On-demand Manager Insights and Weekly Manager Report generation.
 - Deterministic rules-based fallback for insights and reports when Gemini is unavailable or unconfigured.
 - Responsive loading, empty, unavailable, error, and authorization states across the main workspaces.
+- Organization Admin user directory, invitation listing, invitation revocation, and eligible user disable/reactivate account lifecycle.
 
 Remaining portfolio items are final responsive QA, accessibility QA, Vercel deployment, live smoke testing, and optional broader E2E/RLS integration coverage.
 
@@ -61,6 +62,7 @@ Repository-verified complete areas:
 - Customers, Visits, Follow-ups, and Tasks workspaces.
 - Manager-only Team Performance and Territories pages.
 - Sales Executive-only My Performance page.
+- Organization Admin user directory with invite listing, invitation revocation, and eligible user disable/reactivate account lifecycle.
 - Manager Insights and Weekly Manager Report with server-side Gemini support and deterministic fallback.
 - Automated Vitest tests and GitHub Actions CI.
 - Recruiter-facing screenshot gallery.

@@ -104,7 +104,7 @@ GEMINI_MODEL=
 
 `GEMINI_API_KEY` is optional for local fallback behavior. Without it, Manager Insights and Weekly Manager Report use deterministic rules-based output.
 
-`SUPABASE_SECRET_KEY` and `APP_BASE_URL` are required only for the Organization Admin invitation workflow. `APP_BASE_URL` must be the app origin only, such as `http://localhost:3000` locally or `https://your-domain.example` in production; do not include `/auth/callback`.
+`SUPABASE_SECRET_KEY` and `APP_BASE_URL` are required only for Organization Admin invitation and account-lifecycle workflows. `APP_BASE_URL` must be the app origin only, such as `http://localhost:3000` locally or `https://your-domain.example` in production; do not include `/auth/callback`.
 
 Database prerequisite:
 
@@ -140,7 +140,7 @@ npm run build
 - Managers are scoped to their team.
 - Sales Executives are scoped to their assigned records.
 - Workflow writes use secure Supabase RPCs instead of direct browser table writes.
-- Browser code uses only publishable Supabase keys. Organization invitation delivery and activation use a lazy server-only Admin client with `SUPABASE_SECRET_KEY`; no privileged key may use a `NEXT_PUBLIC_` name or enter browser code.
+- Browser code uses only publishable Supabase keys. Organization invitation delivery, activation, and account-lifecycle commands use a lazy server-only Admin client with `SUPABASE_SECRET_KEY`; no privileged key may use a `NEXT_PUBLIC_` name or enter browser code.
 - Gemini calls are server-side only and are explicitly triggered by the Manager.
 - Rules-based fallback logic keeps insights and reports usable without an AI key.
 
@@ -161,6 +161,23 @@ Organization Admin invitations follow this path:
 The browser sends only safe invitation and completion fields. Server routes derive organization, actor, recipient, and assignment context from authenticated profiles and database RPCs. See [`docs/invitation-workflow.md`](docs/invitation-workflow.md) for the operational setup, Supabase Auth checklist, email template format, local smoke test, production readiness checklist, and safe troubleshooting notes.
 
 The Admin Users page also shows safe invitation metadata for the current organization. Organization Admins can revoke eligible active invitations through the protected `/api/admin/invitations/revoke` route, which receives only `invitationId`. Expired-by-date, accepted, and already-revoked invitations are displayed as non-actionable.
+
+### Organization Admin account lifecycle
+
+The Admin Users page shows a scoped user directory for the current organization. Organization Admins can disable eligible active non-admin users and reactivate eligible disabled non-admin users. Self, Organization Admin, and invited rows have no lifecycle action.
+
+Browser requests send only `{ userId }` to protected routes:
+
+- `POST /api/admin/users/disable`
+- `POST /api/admin/users/reactivate`
+
+The database RPCs `disable_organization_user` and `reactivate_organization_user` remain authoritative for account status changes. Disabled users retain Supabase Auth credentials, but active-aware app authorization blocks workspace access. Password login checks the authenticated user's trusted profile, signs disabled users out, and shows: "Your account has been disabled. Please contact your organization administrator." Reactivated users regain normal application access. The current implementation does not claim Auth Admin session revocation, account deletion, or audit history.
+
+Local verification checklist:
+
+- Disable one eligible synthetic non-admin user and confirm they receive the disabled-account login message.
+- Reactivate that same synthetic user and confirm normal workspace access returns.
+- Confirm self, Organization Admin, and invited rows remain non-actionable.
 
 ## Testing and CI
 
@@ -195,6 +212,7 @@ Implemented:
 - Customers, Visits, Follow-ups, and Tasks workspaces
 - Secure RPC-based workflow writes for planning and completion
 - Team Performance, Territories, and My Performance dedicated pages
+- Organization Admin user directory with invite listing, invitation revocation, and eligible user disable/reactivate actions
 - Manager Insights and Weekly Manager Report with Gemini support and deterministic fallback
 - Vitest test baseline and GitHub Actions quality gate
 
