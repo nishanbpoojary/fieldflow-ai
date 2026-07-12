@@ -355,7 +355,7 @@ export function OrganizationUsersWorkspace({
                   Organization Admin
                 </span>
                 <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                  Read-only directory
+                  User directory
                 </span>
               </div>
               <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
@@ -458,8 +458,8 @@ function OrganizationUsersContent({
             {data.organizationName}
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base sm:leading-7">
-            A read-only view of profile status, application role, team
-            assignment, and Organization Admin permission for this organization.
+            View profile status, application role, team assignment, and
+            Organization Admin permissions for this organization.
           </p>
         </div>
       </section>
