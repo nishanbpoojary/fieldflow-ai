@@ -96,7 +96,7 @@ describe("OrganizationUsersWorkspace", () => {
       />,
     );
     const userDirectoryMarkup = markup.slice(
-      markup.indexOf("User directory"),
+      markup.indexOf('id="organization-users-title"'),
       markup.indexOf("FieldFlow AI organization users"),
     );
 
@@ -106,6 +106,9 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).toContain("Manager");
     expect(markup).toContain("Metro North");
     expect(markup).toContain("Metro South");
+    expect(markup).toContain(
+      "View profile status, application role, team assignment, and Organization Admin permissions for this organization.",
+    );
     expect(markup).toContain("User directory");
     expect(markup).toContain(
       "View organization users and manage access for eligible accounts.",
@@ -127,6 +130,8 @@ describe("OrganizationUsersWorkspace", () => {
     expect(markup).not.toContain("invitation_id");
     expect(markup).not.toContain("redirectTo");
     expect(markup).not.toContain("expiresAt");
+    expect(markup).not.toContain("Read-only directory");
+    expect(markup).not.toContain("A read-only view of profile status");
     expect(userDirectoryMarkup).not.toContain("sales_executive");
     expect(userDirectoryMarkup).not.toContain("reactivate_organization_user");
     expect(userDirectoryMarkup).not.toContain("disable_organization_user");
